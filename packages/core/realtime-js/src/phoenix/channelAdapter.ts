@@ -60,6 +60,12 @@ export default class ChannelAdapter {
   }
 
   teardown() {
+    // Phoenix's teardown drops the reply handlers of pending pushes, which would leave their
+    // callers (e.g. `track()`) waiting forever, so fail them first. The join keeps its status.
+    const { bindings, joinPush } = this.channel
+    bindings
+      .filter(({ event }) => event.startsWith('chan_reply_') && event !== joinPush.refEvent)
+      .forEach(({ event }) => this.channel.trigger(event, { status: 'error', response: {} }))
     this.channel.teardown()
   }
 

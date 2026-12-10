@@ -136,6 +136,31 @@ describe('channel', () => {
       expect(result).toBe(status)
     }
   )
+
+  test.each([
+    ['buffered while the channel joins', false],
+    ['sent on the joined channel', true],
+  ])('removeChannel settles a track() %s', async (_, joined) => {
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({
+      timeout: 100,
+      // The server never answers the join, or never answers the track.
+      socketHandlers: joined ? {} : { phx_join: () => {} },
+    })
+    testSetup.connect()
+    await testSetup.socketConnected()
+    const channel = testSetup.client.channel('topic').subscribe()
+    if (joined) {
+      await waitForChannelSubscribed(channel)
+    }
+    const tracked = channel.track({ id: 1 })
+
+    expect(await testSetup.client.removeChannel(channel)).toBe('ok')
+
+    // Well past the push timeout of 100 ms.
+    const pending = new Promise((resolve) => setTimeout(() => resolve('pending'), 500))
+    expect(await Promise.race([tracked, pending])).toBe('error')
+  })
 })
 
 describe('deferred disconnect', () => {
